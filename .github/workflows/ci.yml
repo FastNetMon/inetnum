@@ -1,9 +1,65 @@
-name: ci
+name: CI
+
 on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
 jobs:
   test:
-    name: build and test
-    uses: NLnetLabs/.github/.github/workflows/rust-ci.yml@main
-    with:
-      rust_msrv: 1.71
-      test_minimal_versions: true
+    name: Test (${{ matrix.os }}, Rust ${{ matrix.rust }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        rust: ["1.80.0", stable, beta, nightly]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: ${{ matrix.rust }}
+      - name: Build with default features
+        run: cargo build --verbose --all
+      - name: Build with all features
+        run: cargo build --verbose --all --all-features
+      - name: Test with default features
+        run: cargo test --verbose --all
+      - name: Test with all features
+        run: cargo test --verbose --all --all-features
+
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo clippy --all --all-features -- -D warnings
+
+  minimal-versions:
+    name: Minimal dependencies (${{ matrix.os }}, Rust ${{ matrix.rust }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        rust: ["1.80.0", stable]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: ${{ matrix.rust }}
+      - name: Resolve minimal dependency versions
+        run: cargo +nightly update -Z minimal-versions
+      - name: Build with minimal dependency versions
+        run: cargo build --verbose --all --all-features
+      - name: Test with minimal dependency versions
+        run: cargo test --verbose --all --all-features
